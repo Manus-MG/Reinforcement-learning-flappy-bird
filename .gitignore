@@ -1,0 +1,10 @@
+.venv/
+.uv-cache/
+.uv-python/
+__pycache__/
+.pytest_cache/
+.DS_Store
+runs/
+videos/
+models/*
+!models/ppo_levels_10m_best.zip

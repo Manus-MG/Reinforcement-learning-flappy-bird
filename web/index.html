@@ -1,0 +1,266 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Flappy Bird RL, live training</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<style>
+  :root { --bg:#f6f6f4; --card:#fff; --text:#1d1d1b; --muted:#6b6b66; --line:#e3e3df; --accent:#2f6fde; --ok:#2e8b57; --bad:#c0392b; }
+  * { box-sizing: border-box; }
+  body { margin:0; background:var(--bg); color:var(--text); font:15px/1.45 -apple-system, system-ui, sans-serif; }
+  main { max-width:1040px; margin:0 auto; padding:28px 20px; }
+  h1 { font-size:20px; margin:0 0 4px; }
+  .sub { color:var(--muted); margin:0 0 22px; }
+  .grid { display:grid; grid-template-columns:320px 1fr; gap:24px; align-items:start; }
+  @media (max-width:760px){ .grid { grid-template-columns:1fr; } }
+  .card { background:var(--card); border:1px solid var(--line); border-radius:8px; padding:16px; }
+  .game { position:sticky; top:16px; }
+  .game img { display:block; width:288px; height:auto; margin:0 auto; border-radius:4px; image-rendering:pixelated; }
+  .game .row { display:flex; white-space:nowrap; gap:8px; justify-content:space-between; margin-top:10px; color:var(--muted); font-size:13px; }
+  .game .row b { color:var(--text); }
+  .stats { display:grid; grid-template-columns:repeat(4,1fr); gap:12px; margin-bottom:16px; }
+  .stat .k { color:var(--muted); font-size:12px; }
+  .stat .v { font-size:22px; font-variant-numeric:tabular-nums; }
+  .bar { height:6px; background:var(--line); border-radius:3px; overflow:hidden; margin-top:6px; }
+  .bar div { height:100%; background:var(--accent); width:0; }
+  h2 { font-size:14px; margin:0 0 8px; }
+  canvas { width:100%; height:220px; display:block; }
+  .legend { color:var(--muted); font-size:12px; margin-top:6px; }
+  .legend span { display:inline-block; width:10px; height:3px; vertical-align:middle; margin:0 4px 0 12px; }
+  table { border-collapse:collapse; width:100%; font-size:13px; }
+  td, th { text-align:left; padding:4px 6px; border-bottom:1px solid var(--line); }
+  th { color:var(--muted); font-weight:normal; }
+  tr.on td { font-weight:600; }
+  .note { color:var(--muted); font-size:13px; margin-top:16px; }
+  .flap { color:var(--accent); } .wait { color:var(--muted); }
+  .toggle { display:flex; align-items:center; gap:6px; margin-top:10px; font-size:13px; color:var(--muted); }
+  .step { color:var(--muted); font-size:12px; text-transform:uppercase; letter-spacing:.04em; margin:16px 0 6px; }
+  .step:first-of-type { margin-top:0; }
+  #inputs td.num { font-variant-numeric:tabular-nums; text-align:right; }
+  #inputs td.meaning { font-variant-numeric:tabular-nums; }
+  .mini { width:70px; height:6px; background:var(--line); position:relative; border-radius:3px; }
+  .mini div { position:absolute; top:0; height:100%; background:var(--accent); border-radius:3px; }
+  #net { height:200px; }
+  .out { display:grid; grid-template-columns:60px 1fr 56px; gap:8px; align-items:center; font-size:13px; margin:4px 0; }
+  .out .track { height:14px; background:var(--line); border-radius:3px; overflow:hidden; }
+  .out .track div { height:100%; background:var(--accent); width:0; }
+  .out .pct { text-align:right; font-variant-numeric:tabular-nums; }
+  .out.dim .track div { background:var(--muted); }
+</style>
+</head>
+<body>
+<main>
+  <h1>Flappy Bird, learning live</h1>
+  <p class="sub" id="sub">Starting…</p>
+
+  <div class="grid">
+    <div class="card game">
+      <img id="game" src="/stream" alt="The bird playing with the latest brain">
+      <div class="row"><span>Pipes <b id="d-score">0</b></span><span>Level <b id="d-level">1</b></span><span>Action <b id="d-action">-</b></span></div>
+      <div class="row"><span>Reward <b id="d-reward">0</b></span><span>Brain step <b id="d-brain">0</b></span></div>
+      <label class="toggle"><input type="checkbox" id="overlay" checked> Draw what the brain sees</label>
+      <p class="note" style="margin-top:8px">Red box: the pipe it must pass next. Yellow: distance to it. Blue: gap top and bottom. Orange arrow: falling speed.</p>
+    </div>
+
+    <div>
+      <div class="card" style="margin-bottom:16px">
+        <h2>Inside the brain, this frame</h2>
+        <div class="step">1. What the game gives it (12 numbers)</div>
+        <table id="inputs"><tr><th>Input</th><th class="num">Number it gets</th><th></th><th>Means</th></tr></table>
+
+        <div class="step">2. The network does math on them</div>
+        <canvas id="net"></canvas>
+        <div class="legend" id="net-legend"></div>
+
+        <div class="step">3. What comes out</div>
+        <div class="out" id="o-flap"><span>flap</span><div class="track"><div></div></div><span class="pct">0%</span></div>
+        <div class="out" id="o-wait"><span>wait</span><div class="track"><div></div></div><span class="pct">0%</span></div>
+        <p class="note" id="o-value" style="margin-top:8px"></p>
+        <p class="note">The brain does not measure anything itself. The game measures the distances and hands over these 12 numbers.
+        The brain multiplies them by its <b id="n-params">…</b> learned weights, layer by layer, and out come two scores.
+        It does the higher one. Training only changes those weights.</p>
+      </div>
+
+      <div class="card">
+        <div class="stats">
+          <div class="stat"><div class="k">Training steps</div><div class="v" id="s-steps">0</div><div class="bar"><div id="s-bar"></div></div></div>
+          <div class="stat"><div class="k">Games played</div><div class="v" id="s-games">0</div></div>
+          <div class="stat"><div class="k">Avg pipes (last 50)</div><div class="v" id="s-mean">0</div></div>
+          <div class="stat"><div class="k">Best pipes</div><div class="v" id="s-best">0</div></div>
+        </div>
+        <h2>Pipes passed as it learns</h2>
+        <canvas id="chart"></canvas>
+        <div class="legend"><span style="background:var(--accent)"></span>training average (last 50 games)<span style="background:var(--ok)"></span>each game on the left</div>
+      </div>
+
+      <div class="card" style="margin-top:16px">
+        <h2>Levels</h2>
+        <table id="levels"><tr><th>Level</th><th>Starts at</th><th>Pipe gap</th></tr></table>
+        <p class="note">Rewards: +0.1 per frame alive, +1 per pipe, +0.5 for a new best score, +2 for a new level, −0.5 for touching the top, −1 for crashing.
+        The bird on the left plays at normal speed with a copy of the brain. Training runs much faster in the background and sends a new copy every 20,000 steps.</p>
+      </div>
+    </div>
+  </div>
+</main>
+
+<script>
+const $ = id => document.getElementById(id);
+const fmt = n => n.toLocaleString("en-US");
+const cv = $("chart"), ctx = cv.getContext("2d");
+let levelsDrawn = false;
+
+function css(name){ return getComputedStyle(document.documentElement).getPropertyValue(name).trim(); }
+
+function draw(s){
+  const dpr = window.devicePixelRatio || 1, w = cv.clientWidth, h = cv.clientHeight;
+  cv.width = w*dpr; cv.height = h*dpr; ctx.setTransform(dpr,0,0,dpr,0,0);
+  ctx.clearRect(0,0,w,h);
+  const pad = {l:36, r:8, t:8, b:22};
+  const maxX = Math.max(s.total_steps, 1);
+  const ys = s.chart.map(p=>p[1]).concat(s.demo.games.map(g=>g[1]));
+  const maxY = Math.max(5, ...ys) * 1.1;
+  const X = x => pad.l + (w-pad.l-pad.r) * x / maxX;
+  const Y = y => h - pad.b - (h-pad.t-pad.b) * y / maxY;
+  ctx.strokeStyle = css("--line"); ctx.fillStyle = css("--muted"); ctx.font = "11px system-ui"; ctx.lineWidth = 1;
+  for (let i=0;i<=4;i++){ const v = maxY*i/4, y = Y(v);
+    ctx.beginPath(); ctx.moveTo(pad.l,y); ctx.lineTo(w-pad.r,y); ctx.stroke();
+    ctx.fillText(Math.round(v), 4, y+4); }
+  ctx.fillText("0", pad.l, h-6);
+  ctx.textAlign = "right"; ctx.fillText(fmt(maxX)+" steps", w-pad.r, h-6); ctx.textAlign = "left";
+  ctx.fillStyle = css("--ok");
+  for (const [x,y] of s.demo.games){ ctx.beginPath(); ctx.arc(X(x),Y(y),2.5,0,7); ctx.fill(); }
+  ctx.strokeStyle = css("--accent"); ctx.lineWidth = 2; ctx.beginPath();
+  s.chart.forEach(([x,y],i)=> i ? ctx.lineTo(X(x),Y(y)) : ctx.moveTo(X(x),Y(y)));
+  ctx.stroke();
+}
+
+async function tick(){
+  try {
+    const s = await (await fetch("/stats")).json();
+    const pct = 100 * s.steps / s.total_steps;
+    $("sub").textContent = s.status === "watching"
+      ? `Watching the trained ${s.algo} model ${s.watch}. No training is running.`
+      : s.status === "finished"
+      ? `${s.algo} training finished. The bird keeps playing with the final brain.`
+      : `${s.algo} is training at ${fmt(s.steps_per_sec)} steps per second. ${pct.toFixed(1)}% done.`;
+    $("s-steps").textContent = fmt(s.steps);
+    $("s-bar").style.width = pct + "%";
+    $("s-games").textContent = fmt(s.games);
+    $("s-mean").textContent = s.mean_score.toFixed(1);
+    $("s-best").textContent = fmt(s.best_score);
+    $("d-score").textContent = s.demo.score;
+    $("d-level").textContent = s.demo.level;
+    $("d-action").innerHTML = s.demo.action ? '<span class="flap">flap</span>' : '<span class="wait">wait</span>';
+    $("d-reward").textContent = s.demo.reward;
+    $("d-brain").textContent = fmt(s.brain_step);
+    if (!levelsDrawn){
+      s.levels.forEach((l,i)=> $("levels").insertAdjacentHTML("beforeend",
+        `<tr id="lv${i+1}"><td>${i+1}</td><td>${l.pipes} pipes</td><td>${l.gap} px</td></tr>`));
+      levelsDrawn = true;
+    }
+    s.levels.forEach((_,i)=> $("lv"+(i+1)).className = (i+1===s.demo.level) ? "on" : "");
+    draw(s);
+  } catch(e) { $("sub").textContent = "Lost connection to the trainer. Is live_train.py still running?"; }
+}
+$("overlay").addEventListener("change", e => { $("game").src = e.target.checked ? "/stream" : "/stream?raw=1"; });
+
+const BIRD_RIGHT = 57 + 34;  // bird x + bird width, in game pixels
+function meaning(i, r, b){
+  const p = Math.floor(i/3);
+  if (i < 9 && b.inputs[p*3].real >= 288) return i%3===0 ? "not on screen yet" : "–";
+  if (i < 9 && i%3===0){ const dx = r - BIRD_RIGHT; if (dx >= 0) return `${dx.toFixed(0)} px ahead of bird`; return r + 52 < 57 ? "bird already passed it" : "bird is inside this gap now"; }
+  if (i < 9 && i%3===1) return `gap starts ${r.toFixed(0)} px from top`;
+  if (i < 9) return `gap ends ${r.toFixed(0)} px from top`;
+  if (i === 9) return `${r.toFixed(0)} px from top`;
+  if (i === 10) return r > 0 ? `falling ${r.toFixed(1)} px per frame` : r < 0 ? `rising ${(-r).toFixed(1)} px per frame` : "still";
+  return `${r.toFixed(0)}° ${r > 0 ? "nose up" : "nose down"}`;
+}
+
+let inputRows = null;
+function drawInputs(b){
+  if (!inputRows){
+    inputRows = b.inputs.map((inp,i) => {
+      const tr = document.createElement("tr");
+      tr.innerHTML = `<td>${inp.name}</td><td class="num"></td><td><div class="mini"><div></div></div></td><td class="meaning"></td>`;
+      $("inputs").appendChild(tr); return tr;
+    });
+  }
+  b.inputs.forEach((inp,i) => {
+    const tr = inputRows[i], v = Math.max(-1, Math.min(1, inp.input));
+    tr.children[1].textContent = inp.input.toFixed(3);
+    const bar = tr.querySelector(".mini div");
+    bar.style.left = (v < 0 ? 50 + 50*v : 50) + "%"; bar.style.width = Math.abs(50*v) + "%";
+    tr.children[3].textContent = meaning(i, inp.real, b);
+  });
+}
+
+const nv = $("net"), nctx = nv.getContext("2d");
+function cell(v, scale){
+  const a = Math.min(1, Math.abs(v) / scale);
+  return v >= 0 ? `rgba(47,111,222,${0.08 + 0.92*a})` : `rgba(230,120,30,${0.08 + 0.92*a})`;
+}
+function drawNet(b){
+  const dpr = window.devicePixelRatio || 1, w = nv.clientWidth, h = nv.clientHeight;
+  nv.width = w*dpr; nv.height = h*dpr; nctx.setTransform(dpr,0,0,dpr,0,0); nctx.clearRect(0,0,w,h);
+  const outs = b.probs || b.q;
+  const cols = [
+    {label:"12 inputs", vals:b.inputs.map(x=>x.input), gridW:1, scale:1},
+    ...b.hidden.map((l,i)=>({label:`layer ${i+1}: ${l.length} neurons`, vals:l, gridW:8, scale:Math.max(1e-6, ...l.map(Math.abs))})),
+    {label: b.probs ? "flap / wait" : "Q flap / wait", vals:outs.slice().reverse(), gridW:1, scale: b.probs ? 1 : Math.max(1e-6, ...outs.map(Math.abs))},
+  ];
+  const top = 6, bottom = h - 22, colX = cols.map((_,i) => 30 + (w-60) * i / (cols.length-1));
+  const boxes = cols.map((c,ci) => {
+    const rows = Math.ceil(c.vals.length / c.gridW), size = Math.min(12, (bottom-top) / rows - 1);
+    const bw = c.gridW*(size+1), bh = rows*(size+1), x0 = colX[ci] - bw/2, y0 = top + (bottom-top-bh)/2;
+    return {c, rows, size, x0, y0, bw, bh};
+  });
+  nctx.strokeStyle = getComputedStyle(document.documentElement).getPropertyValue("--line");
+  for (let i=0;i<boxes.length-1;i++){
+    const a = boxes[i], z = boxes[i+1];
+    for (let k=0;k<6;k++){ nctx.beginPath();
+      nctx.moveTo(a.x0+a.bw+4, a.y0 + a.bh*k/5); nctx.lineTo(z.x0-4, z.y0 + z.bh*(5-k)/5); nctx.stroke(); }
+  }
+  nctx.font = "11px system-ui"; nctx.textAlign = "center";
+  for (const bx of boxes){
+    bx.c.vals.forEach((v,i) => {
+      const r = Math.floor(i/bx.c.gridW), c = i % bx.c.gridW;
+      nctx.fillStyle = cell(v, bx.c.scale);
+      nctx.fillRect(bx.x0 + c*(bx.size+1), bx.y0 + r*(bx.size+1), bx.size, bx.size);
+    });
+    nctx.fillStyle = getComputedStyle(document.documentElement).getPropertyValue("--muted");
+    nctx.fillText(bx.c.label, bx.x0 + bx.bw/2, h - 6);
+  }
+  $("net-legend").innerHTML = `Each square is one number. <span style="background:rgb(47,111,222)"></span>positive <span style="background:rgb(230,120,30)"></span>negative. Darker means bigger.`;
+}
+
+function drawOut(b){
+  const set = (id, frac, text, on) => {
+    $(id).querySelector(".track div").style.width = (100*frac) + "%";
+    $(id).querySelector(".pct").textContent = text;
+    $(id).classList.toggle("dim", !on);
+  };
+  if (b.probs){
+    set("o-flap", b.probs[1], (100*b.probs[1]).toFixed(1)+"%", b.action === 1);
+    set("o-wait", b.probs[0], (100*b.probs[0]).toFixed(1)+"%", b.action === 0);
+    $("o-value").textContent = `Decision: ${b.action ? "FLAP" : "WAIT"}. Its guess of total future reward from here: ${b.value.toFixed(1)}. A low or negative guess means it thinks a crash is close.`;
+  } else {
+    const m = Math.max(...b.q.map(Math.abs), 1e-6);
+    set("o-flap", Math.abs(b.q[1])/m, b.q[1].toFixed(2), b.action === 1);
+    set("o-wait", Math.abs(b.q[0])/m, b.q[0].toFixed(2), b.action === 0);
+    $("o-value").textContent = `Decision: ${b.action ? "FLAP" : "WAIT"}. These are Q values: expected future reward for each choice. It picks the bigger one.`;
+  }
+}
+
+async function brainTick(){
+  try {
+    const s = await (await fetch("/stats")).json();
+    if (s.params) $("n-params").textContent = fmt(s.params);
+    if (s.brain){ drawInputs(s.brain); drawNet(s.brain); drawOut(s.brain); }
+  } catch(e) {}
+}
+
+tick(); setInterval(tick, 500);
+brainTick(); setInterval(brainTick, 200);
+</script>
+</body>
+</html>
