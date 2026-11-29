@@ -5,53 +5,93 @@
 <title>Flappy Bird RL, live training</title>
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <style>
-  :root { --bg:#f6f6f4; --card:#fff; --text:#1d1d1b; --muted:#6b6b66; --line:#e3e3df; --accent:#2f6fde; --ok:#2e8b57; --bad:#c0392b; }
-  * { box-sizing: border-box; }
-  body { margin:0; background:var(--bg); color:var(--text); font:15px/1.45 -apple-system, system-ui, sans-serif; }
-  main { max-width:1040px; margin:0 auto; padding:28px 20px; }
-  h1 { font-size:20px; margin:0 0 4px; }
-  .sub { color:var(--muted); margin:0 0 22px; }
-  .grid { display:grid; grid-template-columns:320px 1fr; gap:24px; align-items:start; }
-  @media (max-width:760px){ .grid { grid-template-columns:1fr; } }
-  .card { background:var(--card); border:1px solid var(--line); border-radius:8px; padding:16px; }
-  .game { position:sticky; top:16px; }
-  .game img { display:block; width:288px; height:auto; margin:0 auto; border-radius:4px; image-rendering:pixelated; }
-  .game .row { display:flex; white-space:nowrap; gap:8px; justify-content:space-between; margin-top:10px; color:var(--muted); font-size:13px; }
+  :root { --bg:#f6f6f4; --card:#fff; --text:#1d1d1b; --muted:#6b6b66; --line:#e3e3df; --accent:#2f6fde; --ok:#2e8b57; --gap:14px; }
+  * { box-sizing:border-box; }
+  html, body { height:100%; }
+  body { margin:0; background:var(--bg); color:var(--text); font:14px/1.4 -apple-system, system-ui, sans-serif; }
+  main { height:100vh; display:flex; flex-direction:column; padding:14px 18px; gap:10px; max-width:1680px; margin:0 auto; }
+  header { display:flex; align-items:baseline; gap:14px; flex-wrap:wrap; }
+  h1 { font-size:18px; margin:0; }
+  .sub { color:var(--muted); margin:0; }
+
+  /* desktop: three columns that fill the screen, no page scroll */
+  .grid { flex:1; min-height:0; display:grid; gap:var(--gap);
+          grid-template-columns:auto minmax(340px,1.1fr) minmax(320px,1fr);
+          grid-template-areas:"game brain stats"; }
+  .card { background:var(--card); border:1px solid var(--line); border-radius:8px; padding:12px 14px; min-height:0; }
+  .col { display:flex; flex-direction:column; gap:var(--gap); min-height:0; }
+
+  .game { grid-area:game; display:flex; flex-direction:column; }
+  .game img { display:block; height:calc(100vh - 210px); max-height:640px; min-height:300px; width:auto;
+              aspect-ratio:288/512; border-radius:4px; image-rendering:pixelated; align-self:center; }
+  .game .row { display:flex; white-space:nowrap; gap:8px; justify-content:space-between; margin-top:8px; color:var(--muted); font-size:13px; }
   .game .row b { color:var(--text); }
-  .stats { display:grid; grid-template-columns:repeat(4,1fr); gap:12px; margin-bottom:16px; }
-  .stat .k { color:var(--muted); font-size:12px; }
-  .stat .v { font-size:22px; font-variant-numeric:tabular-nums; }
-  .bar { height:6px; background:var(--line); border-radius:3px; overflow:hidden; margin-top:6px; }
-  .bar div { height:100%; background:var(--accent); width:0; }
-  h2 { font-size:14px; margin:0 0 8px; }
-  canvas { width:100%; height:220px; display:block; }
-  .legend { color:var(--muted); font-size:12px; margin-top:6px; }
-  .legend span { display:inline-block; width:10px; height:3px; vertical-align:middle; margin:0 4px 0 12px; }
-  table { border-collapse:collapse; width:100%; font-size:13px; }
-  td, th { text-align:left; padding:4px 6px; border-bottom:1px solid var(--line); }
+  .toggle { display:flex; align-items:center; gap:6px; margin-top:8px; font-size:13px; color:var(--muted); }
+  .key { color:var(--muted); font-size:12px; margin:6px 0 0; max-width:300px; }
+
+  .brain { grid-area:brain; display:flex; flex-direction:column; overflow:auto; }
+  .stats-col { grid-area:stats; }
+  .chart-card { flex:1; display:flex; flex-direction:column; min-height:180px; }
+
+  h2 { font-size:14px; margin:0 0 6px; }
+  .step { color:var(--muted); font-size:11px; text-transform:uppercase; letter-spacing:.04em; margin:10px 0 4px; }
+  .step.first { margin-top:0; }
+  table { border-collapse:collapse; width:100%; font-size:12.5px; }
+  td, th { text-align:left; padding:2px 6px; border-bottom:1px solid var(--line); }
   th { color:var(--muted); font-weight:normal; }
   tr.on td { font-weight:600; }
-  .note { color:var(--muted); font-size:13px; margin-top:16px; }
-  .flap { color:var(--accent); } .wait { color:var(--muted); }
-  .toggle { display:flex; align-items:center; gap:6px; margin-top:10px; font-size:13px; color:var(--muted); }
-  .step { color:var(--muted); font-size:12px; text-transform:uppercase; letter-spacing:.04em; margin:16px 0 6px; }
-  .step:first-of-type { margin-top:0; }
   #inputs td.num { font-variant-numeric:tabular-nums; text-align:right; }
   #inputs td.meaning { font-variant-numeric:tabular-nums; }
-  .mini { width:70px; height:6px; background:var(--line); position:relative; border-radius:3px; }
+  .mini { width:56px; height:6px; background:var(--line); position:relative; border-radius:3px; }
   .mini div { position:absolute; top:0; height:100%; background:var(--accent); border-radius:3px; }
-  #net { height:200px; }
-  .out { display:grid; grid-template-columns:60px 1fr 56px; gap:8px; align-items:center; font-size:13px; margin:4px 0; }
-  .out .track { height:14px; background:var(--line); border-radius:3px; overflow:hidden; }
+  #net { width:100%; height:clamp(90px, calc(100vh - 620px), 200px); flex:none; display:block; }
+  .legend { color:var(--muted); font-size:12px; margin-top:4px; }
+  .legend span { display:inline-block; width:10px; height:3px; vertical-align:middle; margin:0 4px 0 10px; }
+  .out { display:grid; grid-template-columns:44px 1fr 52px; gap:8px; align-items:center; font-size:13px; margin:3px 0; }
+  .out .track { height:12px; background:var(--line); border-radius:3px; overflow:hidden; }
   .out .track div { height:100%; background:var(--accent); width:0; }
   .out .pct { text-align:right; font-variant-numeric:tabular-nums; }
   .out.dim .track div { background:var(--muted); }
+  .note { color:var(--muted); font-size:12px; margin:6px 0 0; }
+  .flap { color:var(--accent); } .wait { color:var(--muted); }
+
+  .stats { display:grid; grid-template-columns:repeat(2,1fr); gap:10px 14px; }
+  .stat .k { color:var(--muted); font-size:12px; }
+  .stat .v { font-size:20px; font-variant-numeric:tabular-nums; }
+  .bar { height:5px; background:var(--line); border-radius:3px; overflow:hidden; margin-top:4px; }
+  .bar div { height:100%; background:var(--accent); width:0; }
+  #chart { width:100%; flex:1; min-height:120px; display:block; }
+
+  @media (max-height:820px) { td, th { padding:1px 6px; } .step { margin:8px 0 3px; } }
+  /* medium screens: game + brain on top, stats below; the page scrolls */
+  @media (max-width:1180px), (max-height:700px) {
+    main { height:auto; min-height:100vh; }
+    .grid { grid-template-columns:auto 1fr; grid-template-areas:"game brain" "stats stats"; }
+    .game img { height:auto; width:288px; max-height:none; }
+    .brain { overflow:visible; }
+    .stats-col { flex-direction:row; flex-wrap:wrap; }
+    .stats-col > .card { flex:1 1 300px; }
+    .chart-card { min-height:240px; }
+    #net { height:170px; }
+  }
+  /* phones: one column */
+  @media (max-width:720px) {
+    main { padding:10px; }
+    .grid { grid-template-columns:1fr; grid-template-areas:"game" "brain" "stats"; }
+    .game img { width:min(288px, 100%); }
+    .key { max-width:none; }
+    .stats-col { flex-direction:column; }
+    .stats-col > .card { flex:none; }
+    #inputs .mini { display:none; }
+  }
 </style>
 </head>
 <body>
 <main>
-  <h1>Flappy Bird, learning live</h1>
-  <p class="sub" id="sub">Starting…</p>
+  <header>
+    <h1>Flappy Bird, learning live</h1>
+    <p class="sub" id="sub">Starting…</p>
+  </header>
 
   <div class="grid">
     <div class="card game">
@@ -59,28 +99,27 @@
       <div class="row"><span>Pipes <b id="d-score">0</b></span><span>Level <b id="d-level">1</b></span><span>Action <b id="d-action">-</b></span></div>
       <div class="row"><span>Reward <b id="d-reward">0</b></span><span>Brain step <b id="d-brain">0</b></span></div>
       <label class="toggle"><input type="checkbox" id="overlay" checked> Draw what the brain sees</label>
-      <p class="note" style="margin-top:8px">Red box: the pipe it must pass next. Yellow: distance to it. Blue: gap top and bottom. Orange arrow: falling speed.</p>
+      <p class="key">Red box: next pipe. Yellow: distance to it. Blue: gap top and bottom. Orange arrow: falling speed.</p>
     </div>
 
-    <div>
-      <div class="card" style="margin-bottom:16px">
-        <h2>Inside the brain, this frame</h2>
-        <div class="step">1. What the game gives it (12 numbers)</div>
-        <table id="inputs"><tr><th>Input</th><th class="num">Number it gets</th><th></th><th>Means</th></tr></table>
+    <div class="card brain">
+      <h2>Inside the brain, this frame</h2>
+      <div class="step first">1. What the game gives it (12 numbers)</div>
+      <table id="inputs"><tr><th>Input</th><th class="num">Number</th><th></th><th>Means</th></tr></table>
 
-        <div class="step">2. The network does math on them</div>
-        <canvas id="net"></canvas>
-        <div class="legend" id="net-legend"></div>
+      <div class="step">2. The network does math on them</div>
+      <canvas id="net"></canvas>
+      <div class="legend" id="net-legend"></div>
 
-        <div class="step">3. What comes out</div>
-        <div class="out" id="o-flap"><span>flap</span><div class="track"><div></div></div><span class="pct">0%</span></div>
-        <div class="out" id="o-wait"><span>wait</span><div class="track"><div></div></div><span class="pct">0%</span></div>
-        <p class="note" id="o-value" style="margin-top:8px"></p>
-        <p class="note">The brain does not measure anything itself. The game measures the distances and hands over these 12 numbers.
-        The brain multiplies them by its <b id="n-params">…</b> learned weights, layer by layer, and out come two scores.
-        It does the higher one. Training only changes those weights.</p>
-      </div>
+      <div class="step">3. What comes out</div>
+      <div class="out" id="o-flap"><span>flap</span><div class="track"><div></div></div><span class="pct">0%</span></div>
+      <div class="out" id="o-wait"><span>wait</span><div class="track"><div></div></div><span class="pct">0%</span></div>
+      <p class="note" id="o-value"></p>
+      <p class="note">The game measures the distances. The brain only multiplies the 12 numbers by its
+      <b id="n-params">…</b> learned weights. Training changes those weights.</p>
+    </div>
 
+    <div class="col stats-col">
       <div class="card">
         <div class="stats">
           <div class="stat"><div class="k">Training steps</div><div class="v" id="s-steps">0</div><div class="bar"><div id="s-bar"></div></div></div>
@@ -88,16 +127,19 @@
           <div class="stat"><div class="k">Avg pipes (last 50)</div><div class="v" id="s-mean">0</div></div>
           <div class="stat"><div class="k">Best pipes</div><div class="v" id="s-best">0</div></div>
         </div>
-        <h2>Pipes passed as it learns</h2>
-        <canvas id="chart"></canvas>
-        <div class="legend"><span style="background:var(--accent)"></span>training average (last 50 games)<span style="background:var(--ok)"></span>each game on the left</div>
       </div>
 
-      <div class="card" style="margin-top:16px">
+      <div class="card chart-card">
+        <h2>Pipes passed as it learns</h2>
+        <canvas id="chart"></canvas>
+        <div class="legend"><span style="background:var(--accent)"></span>training avg (last 50)<span style="background:var(--ok)"></span>games on the left</div>
+      </div>
+
+      <div class="card">
         <h2>Levels</h2>
         <table id="levels"><tr><th>Level</th><th>Starts at</th><th>Pipe gap</th></tr></table>
-        <p class="note">Rewards: +0.1 per frame alive, +1 per pipe, +0.5 for a new best score, +2 for a new level, −0.5 for touching the top, −1 for crashing.
-        The bird on the left plays at normal speed with a copy of the brain. Training runs much faster in the background and sends a new copy every 20,000 steps.</p>
+        <p class="note">Rewards: +0.1 per frame alive, +1 per pipe, +0.5 new best, +2 new level, −0.5 top of screen, −1 crash.
+        The bird plays at normal speed with a copy of the brain, refreshed every 20,000 training steps.</p>
       </div>
     </div>
   </div>
@@ -205,7 +247,7 @@ function drawNet(b){
   const outs = b.probs || b.q;
   const cols = [
     {label:"12 inputs", vals:b.inputs.map(x=>x.input), gridW:1, scale:1},
-    ...b.hidden.map((l,i)=>({label:`layer ${i+1}: ${l.length} neurons`, vals:l, gridW:8, scale:Math.max(1e-6, ...l.map(Math.abs))})),
+    ...b.hidden.map((l,i)=>({label:`layer ${i+1} (${l.length})`, vals:l, gridW:8, scale:Math.max(1e-6, ...l.map(Math.abs))})),
     {label: b.probs ? "flap / wait" : "Q flap / wait", vals:outs.slice().reverse(), gridW:1, scale: b.probs ? 1 : Math.max(1e-6, ...outs.map(Math.abs))},
   ];
   const top = 6, bottom = h - 22, colX = cols.map((_,i) => 30 + (w-60) * i / (cols.length-1));
@@ -242,12 +284,12 @@ function drawOut(b){
   if (b.probs){
     set("o-flap", b.probs[1], (100*b.probs[1]).toFixed(1)+"%", b.action === 1);
     set("o-wait", b.probs[0], (100*b.probs[0]).toFixed(1)+"%", b.action === 0);
-    $("o-value").textContent = `Decision: ${b.action ? "FLAP" : "WAIT"}. Its guess of total future reward from here: ${b.value.toFixed(1)}. A low or negative guess means it thinks a crash is close.`;
+    $("o-value").textContent = `Decision: ${b.action ? "FLAP" : "WAIT"}. Expected future reward: ${b.value.toFixed(1)} (low means it sees a crash coming).`;
   } else {
     const m = Math.max(...b.q.map(Math.abs), 1e-6);
     set("o-flap", Math.abs(b.q[1])/m, b.q[1].toFixed(2), b.action === 1);
     set("o-wait", Math.abs(b.q[0])/m, b.q[0].toFixed(2), b.action === 0);
-    $("o-value").textContent = `Decision: ${b.action ? "FLAP" : "WAIT"}. These are Q values: expected future reward for each choice. It picks the bigger one.`;
+    $("o-value").textContent = `Decision: ${b.action ? "FLAP" : "WAIT"}. Q values: expected future reward per choice. It picks the bigger one.`;
   }
 }
 
