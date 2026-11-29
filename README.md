@@ -45,7 +45,7 @@ python3.12 -m venv .venv
 .venv/bin/pip install -r requirements.txt
 
 # watch the included trained bird, with the brain view
-.venv/bin/python live_train.py --watch models/ppo_levels_10m_best.zip
+.venv/bin/python live_train.py --watch models/live_ppo_s1.zip
 # open http://127.0.0.1:8790
 
 # or train a new bird from zero and watch it learn live (about 15 minutes)
@@ -291,7 +291,8 @@ Levels were on.
 | DQN | 1M steps | 4 min | 17.3 | 31 | 0 / 20 |
 | DQN | 3M steps | 12 min | 35.4 | 49 | 0 / 20 |
 | PPO | 3M steps | 4 min | 24.8 | 52 | 2 / 20 |
-| **PPO** | **10M steps** | **15 min** | **210.6** | **264** | **19 / 20** |
+| PPO | 10M steps, seed 0 | 15 min | 210.6 | 264 | 19 / 20 |
+| **PPO, live page run** | **10M steps, seed 1** | **about 15 min** | **245.0** | **264** | **20 / 20** |
 
 - 264 pipes means the bird was still alive when the 10,000-frame cap ended the game.
 - DQN's score jumped up and down between checks and stopped improving after about 1M steps.
@@ -299,8 +300,13 @@ Levels were on.
   updates keep the progress it makes.
 - Training used about 400 MB of RAM and 2 CPU threads.
 
-`models/ppo_levels_10m_best.zip` is the best PPO model and is included in this repo. The other
-models are not committed. Train them again with the commands in section 12.
+Two PPO models are included in this repo:
+
+- `models/live_ppo_s1.zip`: trained from zero on the live page (`live_train.py`, seed 1). The best model
+  so far: it reached level 4 in all 20 test games.
+- `models/ppo_levels_10m_best.zip`: the best checkpoint from `train.py --algo ppo --steps 10000000` (seed 0).
+
+The other models are not committed. Train them again with the commands in section 12.
 
 ---
 
@@ -353,7 +359,8 @@ Options: `--algo dqn`, `--steps 3000000`, `--port 8790`, `--sync-every 20000`, `
 | `random_agent.py` | The random-actions baseline |
 | `make_gif.py` | Records `docs/demo.gif` |
 | `tests/test_rewards.py` | Unit tests for the reward and level rules |
-| `models/ppo_levels_10m_best.zip` | The included trained model |
+| `models/live_ppo_s1.zip` | Best included model, trained on the live page |
+| `models/ppo_levels_10m_best.zip` | Included model from `train.py` |
 
 Folders made when you run things (not committed): `runs/` (TensorBoard logs, `monitor.csv`),
 `videos/`, and the other files in `models/`.

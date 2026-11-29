@@ -8,3 +8,4 @@ runs/
 videos/
 models/*
 !models/ppo_levels_10m_best.zip
+!models/live_ppo_s1.zip
